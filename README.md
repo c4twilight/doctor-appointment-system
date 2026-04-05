@@ -43,6 +43,19 @@ mvn spring-boot:run
 mvn test
 ```
 
+## Coverage + Quality Gate
+```bash
+mvn clean verify
+```
+
+This generates JaCoCo coverage under `target/site/jacoco` and fails the build if coverage drops below configured thresholds.
+
+## CI Pipeline
+GitHub Actions workflow: `.github/workflows/ci.yml`
+- runs on push/PR
+- executes `mvn clean verify`
+- uploads test and JaCoCo artifacts
+
 ## Interview Version vs Production Version
 - Interview mode: H2 in-memory, single service instance, direct DB locking.
 - Production mode recommendation:

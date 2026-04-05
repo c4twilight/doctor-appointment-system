@@ -1,0 +1,116 @@
+Doctor Appointment System Interview Guide
+=========================================
+
+1) Clarifying Questions To Ask Interviewer First
+------------------------------------------------
+1. Is availability for one day only, and do we store timezone?
+2. Are slot boundaries fixed to whole hour only (9-10, 10-11, ... 20-21)?
+3. Should doctor/patient names be unique, or should we use generated IDs?
+4. Can doctors edit/delete slots after bookings exist?
+5. Should booking be strict first-come-first-serve by request arrival time?
+6. If slot is full, should booking fail or add to waitlist automatically?
+7. Can a patient join multiple waitlists for same time with different doctors?
+8. Should cancelled appointments be searchable or only active ones?
+9. Should waitlist promotion happen synchronously during cancel or asynchronously?
+10. Are we optimizing for interview demo only or production-scale traffic?
+
+2) Fast Interview Approach (90 mins)
+------------------------------------
+1. Start with entities and invariants.
+2. Implement required features first.
+3. Add validations and edge cases.
+4. Add bonus waitlist.
+5. Add concurrency handling explanation.
+6. Add simple driver/demo API and test cases.
+
+3) Invariants (Say This Clearly)
+--------------------------------
+1. One doctor slot can have at most one active booking.
+2. A patient cannot have two active appointments in the same time slot.
+3. Cancellation frees slot or promotes first waitlisted patient.
+4. Slot duration must match requirement (1 hr in this problem).
+
+4) Entity Model (LLD Talking Points)
+------------------------------------
+1. Doctor: id, name, specialization.
+2. Patient: id, name.
+3. Slot: id, doctorId, startTime, endTime, status.
+4. Appointment: id, doctorId, patientId, slotId, status, timestamps.
+5. WaitlistEntry: id, doctorId, patientId, slotStartTime, position, status.
+
+5) Service Responsibilities
+---------------------------
+1. registerDoctor/registerPatient
+2. declareAvailability
+3. showAvailability (sorted by slot time; extensible comparator)
+4. bookAppointment (enforce patient same-time rule)
+5. cancelAppointment (trigger waitlist promotion)
+6. searchAppointments (doctor name / patient name)
+7. viewDoctorDayAppointments / viewPatientDayAppointments
+
+6) Concurrency Answer (Very Important)
+--------------------------------------
+If two patients book same slot simultaneously:
+1. Wrap booking in one DB transaction.
+2. Lock slot row with SELECT ... FOR UPDATE (or JPA pessimistic write).
+3. First transaction acquires lock, books slot, commits.
+4. Second transaction sees slot already booked; returns conflict or waitlist.
+5. Also lock/check patient to prevent same patient booking same hour with another doctor.
+
+Result:
+1. Deterministic winner = first transaction that acquires lock.
+2. No double booking under race conditions.
+
+7) Database Choice and Why
+--------------------------
+Interview demo:
+1. H2 in-memory for speed and zero setup.
+
+Production:
+1. PostgreSQL for ACID, row locking, constraints, indexes, reliability.
+2. Add unique constraints:
+   - (doctor_id, start_time) on slots
+   - guard uniqueness for active appointment per slot
+3. Add indexes for search and availability queries.
+
+8) CAP Theorem Tradeoff (How To Explain)
+----------------------------------------
+For booking, prioritize consistency over availability:
+1. During network partition, better to reject/defer writes than risk double booking.
+2. This is CP-style behavior for critical write path.
+3. For read-only availability/search, we can use cache/read replicas with eventual consistency.
+
+9) Edge Cases To Mention
+------------------------
+1. Slot outside 9-21 range.
+2. Duplicate slot declaration.
+3. Booking non-declared slot.
+4. Cancel unknown/already-cancelled booking.
+5. Waitlisted patient already got another doctor at same slot when promotion happens.
+6. Idempotency considerations for repeated client retries.
+
+10) 2-Minute Interview Pitch
+----------------------------
+"I modeled Doctor, Patient, Slot, Appointment, and WaitlistEntry with clear constraints.
+I implemented required features first: registration, availability declaration, sorted availability view,
+booking with same-patient same-time guard, cancellation, and search.
+For concurrency, booking and cancellation are transactional and lock slot rows to prevent double booking.
+Waitlist promotion is FIFO on cancellation. For interview speed I used in-memory DB;
+in production I would use PostgreSQL with proper indexes/constraints and CP-style consistency on write path."
+
+11) If Interviewer Asks "How To Scale Like BookMyShow?"
+-------------------------------------------------------
+1. Keep booking service stateless and horizontally scalable.
+2. Use DB locks or optimistic versioning + retries for contention control.
+3. Use queue-based admission control for flash crowds.
+4. Add distributed cache for availability reads.
+5. Keep booking write path strongly consistent.
+6. Add metrics: lock wait, booking latency, conflict rate.
+
+12) Suggested Next Enhancements
+-------------------------------
+1. Idempotency keys for booking/cancel APIs.
+2. Event-driven notifications (booking confirmed, waitlist promoted).
+3. Audit logs.
+4. Role-based auth.
+5. Multi-day recurring slots.
